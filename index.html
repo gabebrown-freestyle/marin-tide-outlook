@@ -52,6 +52,14 @@ h2{font-size:17px;margin:0 0 4px}
 .stat .value{font-size:34px;font-weight:650;letter-spacing:-.02em;margin-top:2px}
 .stat .note{font-size:13px;color:var(--muted);margin-top:2px}
 .wxwarn{background:color-mix(in srgb,var(--minor) 30%,transparent);border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px}
+.nws{margin-top:16px;border-radius:12px;padding:14px 16px;border:2px solid var(--major);background:color-mix(in srgb,var(--major) 12%,var(--surface));font-size:14px}
+.nws.adv{border-color:var(--minor);background:color-mix(in srgb,var(--minor) 16%,var(--surface))}
+.nws[hidden]{display:none}.nws h2{font-size:18px;margin:0}.nws p{margin:6px 0 0}
+.nws .nwd{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.nws .nwd div{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:7px 10px;font-size:12.5px;color:var(--ink2)}
+.nws .nwd b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.nws .fine{font-size:12.5px;color:var(--ink2)}
+.nwerr{font-size:13px;color:var(--ink2);margin-top:12px}
 .tn{padding:18px 18px 12px}
 .tn .where{font-size:14px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .tn .where b{color:var(--ink);font-size:16px}
@@ -162,6 +170,8 @@ a{color:var(--s1)}
   <ol id="sheetSteps"></ol>
   <div class="sheetarrow" id="sheetArrow" hidden>↓</div>
 </div></div>
+
+<div id="nws" role="status" hidden></div>
 
 <section id="tideNow">
   <div class="card tn" id="tnCard"><div class="skeleton">Reading the tide gauge…</div></div>
@@ -363,9 +373,55 @@ function renderStreet(){
   const note = (s.drain?`<div class="hint" style="margin-top:8px">Drains to the Bay through the marsh or pumps, so in heavy rain (half an inch or more near high tide) it floods about ${RAIN_ADJ.ft} ft lower than these lines. The forecast above already allows for that on rainy days.</div>`:"")+(s.note? `<div class="note">${s.note}.</div>` : (s.kind==="model"?`<div class="note">Estimated from 1-meter lidar and SFEI shoreline data; not yet checked against what residents see. Minor = first water on the street, moderate = about 40% of it wet, major = 40% under 6+ inches.</div>`:""));
   el.innerHTML=`<h3>${s.name}<span class="kind">${KIND[s.kind]}</span></h3><div class="where">${s.town} · <a href="${map}" target="_blank" rel="noopener">map</a> · levels are on the SF tide gauge scale, same as the outlook below</div>${body}${note}`;
 }
-document.getElementById("street").addEventListener("input",()=>{renderStreet();renderNow();});
-document.getElementById("street").addEventListener("change",()=>{renderStreet();renderNow();});
-document.getElementById("streetClear").onclick=()=>{document.getElementById("street").value="";try{localStorage.removeItem("street")}catch(e){};renderStreet();renderNow();};
+document.getElementById("street").addEventListener("input",()=>{renderStreet();renderNow();renderNws();});
+document.getElementById("street").addEventListener("change",()=>{renderStreet();renderNow();renderNws();});
+document.getElementById("streetClear").onclick=()=>{document.getElementById("street").value="";try{localStorage.removeItem("street")}catch(e){};renderStreet();renderNow();renderNws();};
+
+/* ---------- Official flood warnings (National Weather Service), straight from their live feed ---------- */
+// Shows any active flood alert for the Marin bay shoreline, and hides itself when the alert ends.
+// The SF gauge heights are read out of the alert text; if the wording changes, the banner still shows without them.
+const NWS_POINTS=["37.925,-122.515","37.975,-122.475","37.865,-122.49"];   // Corte Madera, San Rafael, Sausalito
+const NWS_RANK=["Flash Flood Warning","Coastal Flood Warning","Flood Warning","Flash Flood Watch","Coastal Flood Watch","Flood Watch","Coastal Flood Advisory","Flood Advisory","Coastal Flood Statement"];
+let NWS=null, NWS_ERR=false;
+const escH=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function nwsTides(a){
+  const out=[], sent=new Date(a.sent), WD=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
+  for(const m of a.description.replace(/\s+/g," ").matchAll(/\(([\d.]+) ft MLLW\) at (\d{1,2}):(\d\d) ([AP])M (\w+day)/gi)){
+    const wd=WD.indexOf(m[5].toLowerCase()); if(wd<0) continue;
+    const t=new Date(sent.getFullYear(),sent.getMonth(),sent.getDate()+((wd-sent.getDay()+7)%7),(+m[2]%12)+(m[4].toUpperCase()==="P"?12:0),+m[3]);
+    out.push({t,ft:+m[1]}); }
+  return out; }
+async function loadNws(){
+  try{
+    const rs=await Promise.all(NWS_POINTS.map(p=>fetch(`https://api.weather.gov/alerts/active?point=${p}`,{headers:{Accept:"application/geo+json"},cache:"no-store"}).then(r=>{if(!r.ok) throw new Error("NWS "+r.status);return r.json();})));
+    const seen=new Map(); for(const j of rs) for(const f of j.features||[]){const a=f.properties; if(NWS_RANK.includes(a.event)&&!seen.has(a.event)) seen.set(a.event,a);}
+    NWS=[...seen.values()].sort((a,b)=>NWS_RANK.indexOf(a.event)-NWS_RANK.indexOf(b.event)); NWS_ERR=false;
+  }catch(e){ NWS_ERR=true; }
+  renderNws(); }
+function renderNws(){
+  const el=document.getElementById("nws"); if(!el) return; const now=new Date(), end=a=>new Date(a.ends||a.expires);
+  const act=(NWS||[]).filter(a=>end(a)>now);
+  const link='<a href="https://www.weather.gov/mtr/" target="_blank" rel="noopener">weather.gov</a>';
+  if(!act.length){ el.hidden=!NWS_ERR; el.className="nwerr"; el.innerHTML=NWS_ERR?`Couldn't check for official flood warnings just now. See ${link}.`:""; return; }
+  const when=a=>{const s=new Date(a.onset||a.effective), f=d=>`${d.toLocaleDateString("en-US",{weekday:"short"})} ${d.getHours()===12&&!d.getMinutes()?"noon":fmtTime(d).replace(":00","")}`; return s>now?`${f(s)} to ${f(end(a))}`:`now until ${f(end(a))}`;};
+  const top=act[0], tides=nwsTides(act.find(a=>/MLLW\) at/.test(a.description))||top).filter(x=>x.t.getTime()+90*60e3>now.getTime()&&x.ft>=7.4);
+  let h=`<h2>${escH(top.event)}: ${when(top)}</h2>`;
+  if(act.length>1) h+=`<p>Also: ${act.slice(1).map(a=>`${escH(a.event)}, ${when(a)}`).join("; ")}.</p>`;
+  if(tides.length){
+    const w=tides.reduce((a,b)=>b.ft>a.ft?b:a), at=lv=>LOCATIONS.filter(l=>levelOf(l,w.ft)===lv).map(l=>l.name), day=w.t.toLocaleDateString("en-US",{weekday:"long"});
+    h+=`<div class="nwd">${tides.map(x=>`<div>${x.t.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}<b>${x.ft.toFixed(1)} ft</b>${fmtTime(x.t)}</div>`).join("")}</div>`;
+    h+=`<p class="fine">Weather Service forecast for the San Francisco gauge. Marin streets peak about 25 to 75 minutes later.</p>`;
+    const mj=at("major"), md=at("moderate");
+    if(mj.length||md.length) h+=`<p>At ${day}'s ${w.ft.toFixed(1)} ft: ${[mj.length?`<b>major</b> flooding at ${mj.join(", ")}`:"",md.length?`<b>moderate</b> flooding at ${md.join(", ")}`:""].filter(Boolean).join("; ")}.</p>`;
+    const s=findStreet(document.getElementById("street").value);
+    if(s&&s.kind!=="protected"){ const lv=levelOf({minor:s.minor,moderate:s.moderate??Infinity,major:s.major??Infinity},w.ft); h+=`<p>Your street, ${escH(s.name)}: ${pill(lv)} at that height.</p>`; }
+    else if(s) h+=`<p>Your street, ${escH(s.name)}: behind levees or pumps. Watch it at ${PROT_WATCH.toFixed(1)} ft or higher.</p>`;
+    h+=`<p>If this is higher than the forecast below, plan for the higher number. Rain and wind can add to it.</p>`;
+  }
+  if(top.instruction) h+=`<p class="fine">${escH(top.instruction.replace(/\s+/g," "))}</p>`;
+  h+=`<p class="fine">Warning${tides.length?" and tide heights":""} straight from the National Weather Service: ${link}.${tides.length?" Street flood levels are this page's own estimates.":""}</p>`;
+  el.className="nws"+(/Warning/.test(top.event)?"":" adv"); el.innerHTML=h; el.hidden=false; }
+loadNws(); setInterval(loadNws,15*60e3); document.addEventListener("visibilitychange",()=>{if(!document.hidden) loadNws();});
 
 /* ---------- Rain (NWS forecast for the Corte Madera shoreline) and Corte Madera Creek (USGS, Ross) ---------- */
 // Rain falling near high tide can't drain: storm drains and creek outlets back up, so streets flood below their tide line.
@@ -637,7 +693,7 @@ function render(){
   });
   document.getElementById("legend").innerHTML=LEVELS.map(lv=>pill(lv)).join("")+`<span>Number = forecast high tide, ft on the SF scale</span>`;
   const wb=document.getElementById("wxWarn"); if(wb) wb.hidden=!STATE.wxErr;
-  drawPeak(); drawTrend(); renderStreet(); renderNow();
+  drawPeak(); drawTrend(); renderStreet(); renderNow(); renderNws();
 }
 
 const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
