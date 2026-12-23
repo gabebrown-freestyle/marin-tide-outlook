@@ -216,7 +216,7 @@ a{color:var(--s1)}
 
 <section>
   <h2>Next flood tides by location</h2>
-  <p class="sub">The highest tide each day, with the local high time. Storm surge is not included, so a storm on any of these days adds more water.</p>
+  <p class="sub">The highest tide each day, with the local high time. On days inside a flood warning, we use the Weather Service's height when it's higher than ours. On other days storm surge isn't fully counted, so a storm can add more water.</p>
   <div class="alerts" id="alerts"></div>
 </section>
 
@@ -266,7 +266,7 @@ a{color:var(--s1)}
 // All levels are feet above MLLW on the San Francisco gauge (9414290) scale.
 // offsetMin = minutes the local high tide lags the SF high tide.
 const LOCATIONS = [
-  { id:"goldenhind", name:"Golden Hind Passage", where:"Mariner Cove, Corte Madera", offsetMin:35,
+  { id:"goldenhind", name:"Golden Hind Passage", where:"Mariner Cove, Corte Madera", offsetMin:75,   // residents: 70 to 80 min after SF, Nov 24-25, 2026
     minor:7.6, moderate:7.9, major:8.4,
     notes:{minor:"Water in the street at the north end", moderate:"Curb to curb, up driveways", major:"Garages at risk"} },
   { id:"ptsanpedro", name:"Point San Pedro Rd", where:"Marin Yacht Club to Dellwood, San Rafael", offsetMin:30,
@@ -354,7 +354,7 @@ function renderStreet(){
     body=`<div class="thr"><div>Lowest ground on the street<b>${s.low.toFixed(1)} ft</b></div><div>Watch when the SF tide forecast reaches<b>${PROT_WATCH.toFixed(1)} ft</b></div></div>
       <div class="hint">Parts of this street sit below ordinary high tides and are kept dry by levees, tide gates or pumps. This tool can't predict when those are overwhelmed. On Jan 2–3, 2026 (8.1–8.3 ft at SF) several protected areas in Corte Madera and San Rafael flooded.</div>`;
     if(days){const w=days.filter(d=>d.fc>=PROT_WATCH);
-      body+= w.length?`<ul style="margin-top:10px">${w.map(d=>`<li>${pill("minor").replace("Minor","Watch")}<span class="when">${fmtDay(d.t)} · forecast ${d.fc.toFixed(1)} ft${d.wx!=null&&Math.abs(d.wx)>=0.05?` (weather ${f1(d.wx)})`:""} · ~${fmtTime(new Date(d.t.getTime()+(s.lag||35)*60e3))}</span></li>`).join("")}</ul>`:`<div class="hint" style="margin-top:10px">${pill("none")} No tides at the watch level in the next ${days.length} days.</div>`;}
+      body+= w.length?`<ul style="margin-top:10px">${w.map(d=>`<li>${pill("minor").replace("Minor","Watch")}<span class="when">${fmtDay(d.t)} · forecast ${d.fc.toFixed(1)} ft${d.nws?" (Weather Service)":d.wx!=null&&Math.abs(d.wx)>=0.05?` (weather ${f1(d.wx)})`:""} · ~${fmtTime(new Date(d.t.getTime()+(s.lag||35)*60e3))}</span></li>`).join("")}</ul>`:`<div class="hint" style="margin-top:10px">${pill("none")} No tides at the watch level in the next ${days.length} days.</div>`;}
   } else {
     const loc={minor:s.minor,moderate:s.moderate??Infinity,major:s.major??Infinity,drain:!!s.drain};
     const allAtOnce=s.kind!=="calibrated"&&s.moderate!=null&&s.moderate===s.minor;
@@ -363,7 +363,7 @@ function renderStreet(){
          <div class="hint">The street is lower than ${s.minor.toFixed(1)} ft, but higher ground or a levee between it and the Bay keeps tide water out until the Bay tops that barrier, then most of the street floods at once.${s.low!=null&&s.low<s.minor-0.3?` Water can still back up through storm drains well below that, especially with rain at high tide.`:""}</div>`
       : `<div class="thr"><div>${pill("minor")}<b>${s.minor.toFixed(1)} ft</b></div><div>${pill("moderate")}<b>${s.moderate!=null?s.moderate.toFixed(1)+" ft":"—"}</b></div><div>${pill("major")}<b>${s.major!=null?s.major.toFixed(1)+" ft":"—"}</b></div></div>${s.low!=null&&s.kind==="model"?`<div class="hint">Lowest ground on the street: ${s.low.toFixed(1)} ft.</div>`:""}`;
     if(days){const hits=days.map(d=>({d,lv:lvUp(loc,d),up:isUp(loc,d)})).filter(x=>x.lv!=="none");
-      body+= hits.length?`<ul>${hits.map(x=>`<li>${x.up?pill(x.lv).replace(/>([A-Za-z]+)</,'>Possible $1<'):pill(x.lv)}<span class="when">${fmtDay(x.d.t)} · forecast ${x.d.fc.toFixed(1)} ft${upTxt(x.d)}${x.d.rrisk?` · <b>+ rain ${x.d.rain.toFixed(1)}"</b>`:""}${x.d.wx!=null&&Math.abs(x.d.wx)>=0.05?` (weather ${f1(x.d.wx)})`:""} · ~${fmtTime(new Date(x.d.t.getTime()+(s.lag||35)*60e3))}${s.closed&&x.lv!=="minor"?(()=>{const pk=x.d.t.getTime()+(s.lag||35)*60e3;return `<br><b>Likely closed ~${fmtTime(new Date(pk+s.closed[0]*60e3))}–${fmtTime(new Date(pk+(x.d.rain!=null&&x.d.rain>=RAIN_ADJ.rain?Math.max(s.closed[1],RAIN_ADJ.closedMin):s.closed[1]+(x.d.rrisk?60:0))*60e3))}</b>${x.d.rrisk?" (longer with rain)":""}`})():""}</span></li>`).join("")}</ul>`:`<div class="hint">${pill("none")} No flood tides in the next ${days.length} days.</div>`;}
+      body+= hits.length?`<ul>${hits.map(x=>`<li>${x.up?pill(x.lv).replace(/>([A-Za-z]+)</,'>Possible $1<'):pill(x.lv)}<span class="when">${fmtDay(x.d.t)} · forecast ${x.d.fc.toFixed(1)} ft${x.d.nws?" (Weather Service)":""}${upTxt(x.d)}${x.d.rrisk?` · <b>+ rain ${x.d.rain.toFixed(1)}"</b>`:""}${!x.d.nws&&x.d.wx!=null&&Math.abs(x.d.wx)>=0.05?` (weather ${f1(x.d.wx)})`:""} · ~${fmtTime(new Date(x.d.t.getTime()+(s.lag||35)*60e3))}${s.closed&&x.lv!=="minor"?(()=>{const pk=x.d.t.getTime()+(s.lag||35)*60e3;return `<br><b>Likely closed ~${fmtTime(new Date(pk+s.closed[0]*60e3))}–${fmtTime(new Date(pk+(x.d.rain!=null&&x.d.rain>=RAIN_ADJ.rain?Math.max(s.closed[1],RAIN_ADJ.closedMin):s.closed[1]+(x.d.rrisk?60:0))*60e3))}</b>${x.d.rrisk?" (longer with rain)":""}`})():""}</span></li>`).join("")}</ul>`:`<div class="hint">${pill("none")} No flood tides in the next ${days.length} days.</div>`;}
     else body+='<div class="hint">Loading tides…</div>';
   }
   if(s.waves&&days){ const wv=days.filter(d=>waveLv(d));
@@ -391,20 +391,22 @@ function nwsTides(a){
     const t=new Date(sent.getFullYear(),sent.getMonth(),sent.getDate()+((wd-sent.getDay()+7)%7),(+m[2]%12)+(m[4].toUpperCase()==="P"?12:0),+m[3]);
     out.push({t,ft:+m[1]}); }
   return out; }
+// Heights from the flood warning in force, if any
+function nwsHighs(){ const now=new Date(), a=(NWS||[]).filter(a=>new Date(a.ends||a.expires)>now).find(a=>/MLLW\) at/.test(a.description.replace(/\s+/g," "))); return a?nwsTides(a):[]; }
 async function loadNws(){
   try{
     const rs=await Promise.all(NWS_POINTS.map(p=>fetch(`https://api.weather.gov/alerts/active?point=${p}`,{headers:{Accept:"application/geo+json"},cache:"no-store"}).then(r=>{if(!r.ok) throw new Error("NWS "+r.status);return r.json();})));
     const seen=new Map(); for(const j of rs) for(const f of j.features||[]){const a=f.properties; if(NWS_RANK.includes(a.event)&&!seen.has(a.event)) seen.set(a.event,a);}
     NWS=[...seen.values()].sort((a,b)=>NWS_RANK.indexOf(a.event)-NWS_RANK.indexOf(b.event)); NWS_ERR=false;
   }catch(e){ NWS_ERR=true; }
-  renderNws(); }
+  renderNws(); render(); }
 function renderNws(){
   const el=document.getElementById("nws"); if(!el) return; const now=new Date(), end=a=>new Date(a.ends||a.expires);
   const act=(NWS||[]).filter(a=>end(a)>now);
   const link='<a href="https://www.weather.gov/mtr/" target="_blank" rel="noopener">weather.gov</a>';
   if(!act.length){ el.hidden=!NWS_ERR; el.className="nwerr"; el.innerHTML=NWS_ERR?`Couldn't check for official flood warnings just now. See ${link}.`:""; return; }
   const when=a=>{const s=new Date(a.onset||a.effective), f=d=>`${d.toLocaleDateString("en-US",{weekday:"short"})} ${d.getHours()===12&&!d.getMinutes()?"noon":fmtTime(d).replace(":00","")}`; return s>now?`${f(s)} to ${f(end(a))}`:`now until ${f(end(a))}`;};
-  const top=act[0], tides=nwsTides(act.find(a=>/MLLW\) at/.test(a.description))||top).filter(x=>x.t.getTime()+90*60e3>now.getTime()&&x.ft>=7.4);
+  const top=act[0], tides=nwsHighs().filter(x=>x.t.getTime()+90*60e3>now.getTime()&&x.ft>=7.4);
   let h=`<h2>${escH(top.event)}: ${when(top)}</h2>`;
   if(act.length>1) h+=`<p>Also: ${act.slice(1).map(a=>`${escH(a.event)}, ${when(a)}`).join("; ")}.</p>`;
   if(tides.length){
@@ -416,7 +418,7 @@ function renderNws(){
     const s=findStreet(document.getElementById("street").value);
     if(s&&s.kind!=="protected"){ const lv=levelOf({minor:s.minor,moderate:s.moderate??Infinity,major:s.major??Infinity},w.ft); h+=`<p>Your street, ${escH(s.name)}: ${pill(lv)} at that height.</p>`; }
     else if(s) h+=`<p>Your street, ${escH(s.name)}: behind levees or pumps. Watch it at ${PROT_WATCH.toFixed(1)} ft or higher.</p>`;
-    h+=`<p>If this is higher than the forecast below, plan for the higher number. Rain and wind can add to it.</p>`;
+    h+=`<p>The forecast below uses these heights on any day they're higher than ours (marked *). Heavy rain can still add to it.</p>`;
   }
   if(top.instruction) h+=`<p class="fine">${escH(top.instruction.replace(/\s+/g," "))}</p>`;
   h+=`<p class="fine">Warning${tides.length?" and tide heights":""} straight from the National Weather Service: ${link}.${tides.length?" Street flood levels are this page's own estimates.":""}</p>`;
@@ -452,11 +454,14 @@ function interp(arr,t){ if(!arr.length||t<arr[0].t||t>arr[arr.length-1].t) retur
 function renderNow(){
   const el=document.getElementById("tnCard"); if(!STATE||!STATE.obs) return;
   const s=findStreet(document.getElementById("street").value);
-  const lag=s?LAG_MIN*60e3:0, now=Date.now(), obs=STATE.obs, last=obs[obs.length-1];
+  const lagMin=s?(s.lag||LAG_MIN):LAG_MIN, lag=s?lagMin*60e3:0, now=Date.now(), obs=STATE.obs, last=obs[obs.length-1];
   const tLvl=Math.min(now-lag,last.t);                      // the SF reading that matches "now" here
   const lvl=interp(obs,tLvl); if(lvl==null) return;
   const prev=interp(obs,tLvl-30*60e3); const rate=prev==null?0:(lvl-prev)*2;   // ft per hour
   const off=STATE.wx?STATE.wx.base+STATE.wx.now:STATE.anomaly;                  // today's offset above prediction
+  // extra water from a flood warning's height, full at that high tide and tapering to none 4 hours either side
+  const NX=nwsHighs().map(x=>{const h=STATE.hilo.find(h=>h.type==="H"&&Math.abs(h.t-x.t)<3*3600e3); return h?{t:+h.t,x:Math.max(0,x.ft-h.v-off)}:null;}).filter(x=>x&&x.x>0);
+  const add=t=>NX.reduce((a,n)=>{const q=Math.abs(t-n.t)/(4*3600e3); return Math.max(a,q<1?n.x*Math.cos(q*Math.PI/2)**2:0);},0);
   const fut=STATE.hilo.filter(h=>h.t+lag>now).slice(0,4);
   const nh=fut.find(h=>h.type==="H"), nl=fut.find(h=>h.type==="L");
   // thresholds for the selected street
@@ -471,11 +476,11 @@ function renderNow(){
   const arrow=Math.abs(rate)<0.08?["Slack","↔"]:rate>0?["Rising","↑"]:["Falling","↓"];
   const where=s?`<span>Tide now near</span><b>${s.name}</b><span>${s.town}</span>`:`<span>Tide now at the</span><b>San Francisco gauge</b><span>pick your street below to see it for your spot</span>`;
   const ft=t=>fmtTime(new Date(t));
-  const next=(h,label)=>h?`<div>${label}<b>${(h.v+off).toFixed(1)} ft</b>${ft(h.t+lag)}${h.t+lag-now<86400e3&&new Date(h.t+lag).getDate()!==new Date(now).getDate()?" tomorrow":""}</div>`:"";
+  const next=(h,label)=>h?`<div>${label}<b>${(h.v+off+add(+h.t)).toFixed(1)} ft</b>${ft(h.t+lag)}${h.t+lag-now<86400e3&&new Date(h.t+lag).getDate()!==new Date(now).getDate()?" tomorrow":""}</div>`:"";
   // curve: 6 h back to 12 h ahead, observed (solid) then forecast (dashed), shifted by the local lag
   const W=Math.max(300,el.clientWidth-36||600), H=176, m={l:30,r:8,t:24,b:34}, t0=now-6*3600e3, t1=now+12*3600e3;
   const ob=obs.filter(o=>o.t+lag>=t0).map(o=>({t:o.t+lag,v:o.v}));
-  const fc=STATE.pred6.filter(p=>p.t+lag>=Math.min(last.t+lag,now)&&p.t+lag<=t1).map(p=>({t:p.t+lag,v:p.v+off}));
+  const fc=STATE.pred6.filter(p=>p.t+lag>=Math.min(last.t+lag,now)&&p.t+lag<=t1).map(p=>({t:p.t+lag,v:p.v+off+add(+p.t)}));
   const vals=[...ob,...fc].map(p=>p.v).concat(thr?[thr.minor]:[]); const lo=Math.floor(Math.min(...vals)-0.3), hi=Math.ceil(Math.max(...vals)+0.3);
   const X=t=>m.l+(t-t0)/(t1-t0)*(W-m.l-m.r), Y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
   let g=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tide over the last 6 hours and next 12 hours">`;
@@ -490,7 +495,7 @@ function renderNow(){
     const nb=pts.filter(q=>Math.abs(q.t-p.t)<=75*60e3);
     const isHi=nb.every(q=>q.v<=p.v), isLo=nb.every(q=>q.v>=p.v);
     if((isHi||isLo)&&!ext.some(e=>Math.abs(e.t-p.t)<3*3600e3)){ const ob_=p.t<=last.t+lag, hl=ob_?null:STATE.hilo.find(x=>Math.abs(x.t+lag-p.t)<60*60e3);
-      ext.push(hl?{t:hl.t+lag,v:hl.v+off,hi:isHi,obs:false}:{...p,hi:isHi,obs:ob_}); } }
+      ext.push(hl?{t:hl.t+lag,v:hl.v+off+add(+hl.t),hi:isHi,obs:false}:{...p,hi:isHi,obs:ob_}); } }
   for(const e of ext){ const ex=X(e.t), an=ex<m.l+75?"start":ex>W-m.r-75?"end":"middle", x=an==="start"?Math.max(ex-8,m.l+2):an==="end"?ex+8:ex, lab=`${e.v.toFixed(1)} ft ${new Date(e.t).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}).replace(" ","\u2009")}`;
     g+=`<circle cx="${X(e.t)}" cy="${Y(e.v)}" r="${e.hi?4.5:3.5}" fill="${e.hi?cssv('--ink'):cssv('--surface')}" stroke="${cssv('--ink')}" stroke-width="1.5"/>`;
     g+= e.hi?`<text x="${Math.min(x,W-2)}" y="${Y(e.v)-9}" text-anchor="${an}" style="font-size:11px;font-weight:700;fill:${cssv('--ink')}">${e.obs?"Peak":"High"} ${lab}</text>`
@@ -506,7 +511,7 @@ function renderNow(){
     chips+=`<span class="chip">Corte Madera Creek <b>${c.v<10?c.v.toFixed(1):Math.round(c.v)} cfs</b> ${tr}</span>`; }
   // compound risk at the next high tide within ~18 h
   let rwarn="";
-  if(nh&&RAIN){ const th=nh.t+LAG_MIN*60e3, rr=rainBetween(th-3*3600e3,th+3*3600e3), fh=nh.v+off, rk=rainRisk(fh,rr);
+  if(nh&&RAIN){ const th=nh.t+lagMin*60e3, rr=rainBetween(th-3*3600e3,th+3*3600e3), fh=nh.v+off+add(+nh.t), rk=rainRisk(fh,rr);
     if(rk&&th-now<18*3600e3) rwarn=`<div class="status st-${rk==="high"?"moderate":"near"}">Rain at high tide: about ${rr.toFixed(1)}" expected within 3 hours of the ${fmtTime(new Date(th))} high (${fh.toFixed(1)} ft). Storm drains and creek outlets can't empty into a full bay, so low streets can flood even below their tide line.</div>`; }
   el.innerHTML=`<div class="where">${where}</div>
     <div class="big"><span class="num">${lvl.toFixed(1)}</span><span class="unit">ft</span><span class="dir">${arrow[1]} ${arrow[0]}${arrow[0]!=="Slack"?` <small>${Math.abs(rate).toFixed(1)} ft/hr</small>`:""}</span></div>
@@ -514,7 +519,7 @@ function renderNow(){
     ${chips?`<div class="chips">${chips}</div>`:""}
     <div class="nexts">${next(nh,"Next high")}${next(nl,"Next low")}</div>
     <div class="curve">${g}</div>
-    <div class="fine">${s?`Estimated from NOAA's San Francisco gauge, shifted about ${LAG_MIN} minutes for the lag to this shoreline. `:""}Gauge reading ${age<=1?"just now":age+" min ago"}; updates every 6 minutes. Feet above mean lower low water, the same scale as the flood lines. Highs and lows include today's ${f1(off)} ft above NOAA's prediction.</div>`;
+    <div class="fine">${s?`Estimated from NOAA's San Francisco gauge, shifted about ${lagMin} minutes for the lag to this shoreline. `:""}Gauge reading ${age<=1?"just now":age+" min ago"}; updates every 6 minutes. Feet above mean lower low water, the same scale as the flood lines. Highs and lows include today's ${f1(off)} ft above NOAA's prediction.</div>`;
   { const svg=el.querySelector(".curve svg"), sc=svg.querySelector(".scrub"), [ln,ci,tx]=sc.children;
     const move=ev=>{ const r=svg.getBoundingClientRect(), x=(ev.clientX-r.left)*W/r.width; if(x<m.l||x>W-m.r){sc.style.display="none";return;}
       const t=t0+(x-m.l)/(W-m.l-m.r)*(t1-t0); let p=pts[0]; for(const q of pts) if(Math.abs(q.t-t)<Math.abs(p.t-t)) p=q;
@@ -581,7 +586,7 @@ async function load(){
   const byDay=new Map();
   for(const h of hilo.predictions){ if(h.type!=="H") continue; const t=parseT(h.t); const k=t.toDateString();
     const v=+h.v; if(!byDay.has(k)||byDay.get(k).pred<v) byDay.set(k,{t,pred:v}); }
-  const days=[...byDay.values()].sort((a,b)=>a.t-b.t).slice(0,MAXDAYS).map(d=>({...d,fc:d.pred+anomaly}));
+  const days=[...byDay.values()].sort((a,b)=>a.t-b.t).slice(0,MAXDAYS).map(d=>({...d,own:d.pred+anomaly,fc:d.pred+anomaly}));
   // trend (non-blocking)
   STATE={now,anomaly,anomMethod,n,lastT,lastObs,allDays:days,days:days.slice(0,DAYS),trend:null,wx:null,
     obs:obs.data.filter(o=>o.v!=="").map(o=>({t:parseT(o.t).getTime(),v:+o.v})),
@@ -616,7 +621,7 @@ function applyForecast(){
   if(!STATE) return; const now=STATE.now.getTime(), base=STATE.wx?STATE.wx.base:STATE.anomaly, bg=STATE.bg??base;
   for(const d of STATE.allDays){ const k=Math.max(0,(d.t.getTime()-now)/86400e3);
     const a=bg+(base-bg)*Math.exp(-k/3), wf=k<=5?1:Math.max(0,1-(k-5)/5);
-    d.anom=a; d.wx=STATE.wx&&d.wxRaw!=null&&wf>0?d.wxRaw*wf:null; d.fc=d.pred+a+(d.wx??0);
+    d.anom=a; d.wx=STATE.wx&&d.wxRaw!=null&&wf>0?d.wxRaw*wf:null; d.own=d.fc=d.pred+a+(d.wx??0);
     d.up=d.wx!=null&&d.wx>=0.3?d.fc+d.wx:null; }  // storm upside: the weather fit explains only ~half of surge
 }
 
@@ -645,11 +650,14 @@ const lvUp=(loc,d)=>{const r=radj(loc,d),a=levelOf(loc,d.fc+r);return a==='none'
 const isUp=(loc,d)=>{const r=radj(loc,d);return levelOf(loc,d.fc+r)==='none'&&d.up&&levelOf(loc,d.up+r)!=='none';};
 function render(){
   if(!STATE) return;
+  // A flood warning's own height for the day wins when it's higher: it includes the storm surge the weather fit under-counts.
+  const NT=nwsHighs();
+  for(const d of STATE.allDays){ const nt=NT.find(x=>Math.abs(x.t-d.t)<3*3600e3); d.nws=!!nt&&nt.ft>d.own+0.04; d.fc=d.nws?nt.ft:d.own; }
   for(const d of STATE.allDays){ const tl=d.t.getTime()+35*60e3; d.rain=rainBetween(tl-3*3600e3,tl+3*3600e3); d.rrisk=rainRisk(d.fc,d.rain);
     // Storm rule: rain at high tide plus a southerly wind. Storms on Nov 13 and 18, 2026 ran 0.5-0.8 ft above the weather fit.
     d.storm=d.rain!=null&&d.rain>=STORM.rain&&d.south!=null&&d.south>=STORM.south;
     const wxUp=d.wx!=null&&d.wx>=0.3; const kd=Math.max(0,(d.t-STATE.now)/86400e3), sAdd=d.storm?STORM.add*Math.min(1,kd/2):0;  // today's surge is already in the measured anomaly
-    d.up=wxUp||sAdd>=0.2?d.fc+Math.max(wxUp?d.wx:0,sAdd):null; }
+    d.up=!d.nws&&(wxUp||sAdd>=0.2)?d.fc+Math.max(wxUp?d.wx:0,sAdd):null; }
   STATE.days=STATE.allDays.slice(0,DAYS); const {anomaly,days,lastT,lastObs,now}=STATE;
   document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===DAYS));
   document.getElementById('gridTitle').textContent=`${DAYS}-day outlook`;
@@ -659,7 +667,7 @@ function render(){
   const flagged=days.filter(d=>LOCATIONS.some(l=>levelOf(l,d.fc)!=="none")).length;
   document.getElementById("hero").innerHTML=`
     <div class="card stat"><div class="label">Current anomaly (Kelvin wave + weather)</div><div class="value">${f1(anomaly)} ft</div><div class="note">Above NOAA's prediction at SF, measured ${STATE.anomMethod}.${STATE.wx?` Weather (pressure + wind) accounts for ${f1(STATE.wx.now)} ft of it; the underlying Kelvin-wave level is ${f1(STATE.wx.base)} ft.`:""}</div></div>
-    <div class="card stat"><div class="label">Highest forecast tide, next ${DAYS} days</div><div class="value">${worst.fc.toFixed(1)} ft</div><div class="note">${fmtDay(worst.t)}, about ${fmtTime(worst.t)} at SF (predicted ${worst.pred.toFixed(1)} ${STATE.wx?`+ ${STATE.wx.base.toFixed(1)} sea-level anomaly ${worst.wx!=null?(worst.wx>=0?"+ ":"− ")+Math.abs(worst.wx).toFixed(1)+" weather":"+ average weather"}`:"+ anomaly"})</div></div>
+    <div class="card stat"><div class="label">Highest forecast tide, next ${DAYS} days</div><div class="value">${worst.fc.toFixed(1)} ft</div><div class="note">${fmtDay(worst.t)}, about ${fmtTime(worst.t)} at SF ${worst.nws?"(from the Weather Service flood warning; our own estimate is "+worst.own.toFixed(1)+" ft)":`(predicted ${worst.pred.toFixed(1)} ${STATE.wx?`+ ${STATE.wx.base.toFixed(1)} sea-level anomaly ${worst.wx!=null?(worst.wx>=0?"+ ":"− ")+Math.abs(worst.wx).toFixed(1)+" weather":"+ average weather"}`:"+ anomaly"})`}</div></div>
     <div class="card stat"><div class="label">Days with flooding somewhere</div><div class="value">${flagged} of ${days.length}</div><div class="note">At least minor flooding at one of the four locations</div></div>`;
   // alerts
   document.getElementById("alerts").innerHTML=LOCATIONS.map(loc=>{
@@ -676,14 +684,14 @@ function render(){
   for(const loc of LOCATIONS){
     h+=`<tr><th class="rowh" scope="row">${loc.name}</th>`;
     days.forEach((d,i)=>{const lv=levelOf(loc,d.fc);
-      h+=`<td class="lv-${lv}" tabindex="0" data-l="${loc.id}" data-i="${i}" aria-label="${loc.name}, ${fmtDay(d.t)}: ${LABEL[lv]}, forecast ${d.fc.toFixed(1)} ft">${lv==="none"?"–":ICON[lv].replace('aria-hidden="true"','aria-hidden="true" style="width:12px;height:12px"')}<small>${d.fc.toFixed(1)}</small></td>`;});
+      h+=`<td class="lv-${lv}" tabindex="0" data-l="${loc.id}" data-i="${i}" aria-label="${loc.name}, ${fmtDay(d.t)}: ${LABEL[lv]}, forecast ${d.fc.toFixed(1)} ft">${lv==="none"?"–":ICON[lv].replace('aria-hidden="true"','aria-hidden="true" style="width:12px;height:12px"')}<small>${d.fc.toFixed(1)}${d.nws?"*":""}</small></td>`;});
     h+=`</tr>`;
   }
   g.innerHTML=h+"</tbody>";
   g.querySelectorAll("td").forEach(td=>{
     const loc=LOCATIONS.find(l=>l.id===td.dataset.l), d=days[+td.dataset.i], lv=levelOf(loc,d.fc);
     const html=`<b>${loc.name}</b><div style="color:var(--ink2);margin-bottom:4px">${fmtDay(d.t)} · local high ~${fmtTime(new Date(d.t.getTime()+loc.offsetMin*60e3))}</div>
-      <div class="row"><span>Forecast (SF scale)</span><b>${d.fc.toFixed(2)} ft</b></div>${d.up?`<div class="row"><span>If storm surge is strong</span><b>up to ${d.up.toFixed(1)} ft</b></div>`:""}
+      <div class="row"><span>Forecast (SF scale)</span><b>${d.fc.toFixed(2)} ft</b></div>${d.nws?`<div class="row"><span>Source</span><span>Weather Service flood warning</span></div><div class="row"><span>Our own estimate</span><span>${d.own.toFixed(1)} ft</span></div>`:""}${d.up?`<div class="row"><span>If storm surge is strong</span><b>up to ${d.up.toFixed(1)} ft</b></div>`:""}
       <div class="row"><span>NOAA prediction</span><span>${d.pred.toFixed(2)} ft</span></div>
       ${STATE.wx?`<div class="row"><span>Sea-level anomaly${d.anom!=null&&Math.abs(d.anom-STATE.wx.base)>=0.05?" (fading to normal)":""}</span><span>${f1(d.anom??STATE.wx.base)} ft</span></div><div class="row"><span>Weather (pressure + wind)</span><span>${d.wx!=null?f1(d.wx)+" ft":"beyond forecast"}</span></div>`:`<div class="row"><span>Anomaly</span><span>${f1(anomaly)} ft</span></div>`}
       <div style="margin-top:6px">${pill(lv)}</div>${lv!=="none"?`<div style="margin-top:4px;color:var(--ink2)">${loc.notes[lv]}</div>`:""}`;
@@ -691,7 +699,7 @@ function render(){
     td.addEventListener("mousemove",show); td.addEventListener("mouseleave",hideTip);
     td.addEventListener("focus",()=>{const r=td.getBoundingClientRect();showTip(html,r.right,r.bottom);}); td.addEventListener("blur",hideTip);
   });
-  document.getElementById("legend").innerHTML=LEVELS.map(lv=>pill(lv)).join("")+`<span>Number = forecast high tide, ft on the SF scale</span>`;
+  document.getElementById("legend").innerHTML=LEVELS.map(lv=>pill(lv)).join("")+`<span>Number = forecast high tide, ft on the SF scale</span>${days.some(d=>d.nws)?`<span>* Weather Service height from the flood warning</span>`:""}`;
   const wb=document.getElementById("wxWarn"); if(wb) wb.hidden=!STATE.wxErr;
   drawPeak(); drawTrend(); renderStreet(); renderNow(); renderNws();
 }
@@ -733,14 +741,14 @@ function drawPeak(){
     xl.setAttribute("x1",x(i));xl.setAttribute("x2",x(i));xl.setAttribute("opacity",1);
     const hits=LOCATIONS.map(l=>[l,levelOf(l,d.fc)]).filter(([,lv])=>lv!=="none");
     showTip(`<b>${fmtDay(d.t)}</b> · SF high ~${fmtTime(d.t)}
-      <div class="row"><span><i class="sw" style="background:${cssv('--s1')}"></i>Forecast</span><b>${d.fc.toFixed(2)} ft</b></div>
+      <div class="row"><span><i class="sw" style="background:${cssv('--s1')}"></i>Forecast</span><b>${d.fc.toFixed(2)} ft</b></div>${d.nws?`<div class="row"><span>Source</span><span>Weather Service</span></div><div class="row"><span>Our own estimate</span><span>${d.own.toFixed(1)} ft</span></div>`:""}
       <div class="row"><span><i class="sw" style="background:${cssv('--muted')}"></i>Prediction</span><span>${d.pred.toFixed(2)} ft</span></div>
       ${STATE.wx?`<div class="row"><span>Weather</span><span>${d.wx!=null?f1(d.wx)+" ft":"beyond forecast"}</span></div>`:""}
       <div class="row"><span>Range</span><span>${(d.fc-UNCERT).toFixed(1)}–${(d.fc+UNCERT).toFixed(1)} ft</span></div>${d.up?`<div class="row"><span>If storm surge is strong</span><b>up to ${d.up.toFixed(1)} ft</b></div>`:""}
       ${d.rain!=null?`<div class="row"><span>Rain within 3 h of high</span><span>${d.rain.toFixed(2)}"</span></div>${d.rrisk?`<div style="margin-top:4px;font-weight:600">${d.rrisk==="high"?"High":"Some"} risk of drains backing up</div>`:""}`:""}
       ${hits.length?`<div style="margin-top:6px;display:grid;gap:3px">${hits.map(([l,lv])=>`<div>${pill(lv)} ${l.name}</div>`).join("")}</div>`:`<div style="margin-top:6px;color:var(--ink2)">No flooding expected at the four locations</div>`}`,e.clientX,e.clientY);};
   hit.addEventListener("mousemove",mv); hit.addEventListener("mouseleave",()=>{hideTip();xl.setAttribute("opacity",0);});
-  document.getElementById("peakTable").innerHTML=`<table class="datatable"><thead><tr><th>Day</th><th>SF high</th><th>Prediction</th><th>Forecast</th>${LOCATIONS.map(l=>`<th>${l.name}</th>`).join("")}</tr></thead><tbody>${days.map(d=>`<tr><td>${fmtDay(d.t)}</td><td>${fmtTime(d.t)}</td><td>${d.pred.toFixed(2)}</td><td>${d.fc.toFixed(2)}</td>${LOCATIONS.map(l=>`<td>${LABEL[levelOf(l,d.fc)]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  document.getElementById("peakTable").innerHTML=`<table class="datatable"><thead><tr><th>Day</th><th>SF high</th><th>Prediction</th><th>Forecast</th>${LOCATIONS.map(l=>`<th>${l.name}</th>`).join("")}</tr></thead><tbody>${days.map(d=>`<tr><td>${fmtDay(d.t)}</td><td>${fmtTime(d.t)}</td><td>${d.pred.toFixed(2)}</td><td>${d.fc.toFixed(2)}${d.nws?"*":""}</td>${LOCATIONS.map(l=>`<td>${LABEL[levelOf(l,d.fc)]}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
 
